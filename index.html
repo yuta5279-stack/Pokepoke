@@ -14,14 +14,12 @@
         button { background: #28a745; color: white; font-weight: bold; border: none; margin-top: 15px; cursor: pointer; }
         button.btn-secondary { background: #6c757d; margin-top: 6px; font-size: 0.85rem; padding: 6px; }
         button.btn-danger { background: #dc3545; margin-top: 10px; }
-        
-        /* テーブルレイアウトの固定と枠の最適化 */
+
         table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; table-layout: fixed; }
         th, td { border: 1px solid #ddd; padding: 8px 4px; text-align: center; vertical-align: middle; }
         th { background: #eee; }
         tfoot tr { background: #f9f9f9; font-weight: bold; }
-        
-        /* デッキ名セル用の自動調整用CSS */
+
         .deck-cell {
             white-space: nowrap;
             overflow: hidden;
@@ -43,15 +41,13 @@
     <div class="card">
         <h2>対戦結果を記録</h2>
 
-        <!-- シーズン選択 -->
         <label>シーズン</label>
         <select id="season_select" onchange="toggleSeasonInput()">
             <option value="シーズン1">シーズン1</option>
             <option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>
         </select>
         <input type="text" id="season_text" placeholder="例: シーズン2" style="display: none; margin-top: 6px;">
-        
-        <!-- 自分のデッキ選択 -->
+
         <label>自分のデッキ</label>
         <select id="mydeck_select" onchange="toggleDeckInput('mydeck')">
             <option value="">-- 選択してください --</option>
@@ -59,7 +55,6 @@
         </select>
         <input type="text" id="mydeck_text" placeholder="例: ピカチュウex" style="display: none; margin-top: 6px;">
 
-        <!-- 相手のデッキ選択 -->
         <label>相手のデッキ</label>
         <select id="oppdeck_select" onchange="toggleDeckInput('oppdeck')">
             <option value="">-- 選択してください --</option>
@@ -72,13 +67,13 @@
             <option value="先攻">先攻</option>
             <option value="後攻">後攻</option>
         </select>
-        
+
         <label>勝敗</label>
         <select id="result">
             <option value="勝利">勝利</option>
             <option value="敗北">敗北</option>
         </select>
-        
+
         <button type="button" onclick="addrecord()">記録を保存</button>
     </div>
 
@@ -89,13 +84,13 @@
         <select id="filterseason" onchange="updatestats()">
             <option value="すべて">すべてのシーズン</option>
         </select>
-        
+
         <label>分析対象（自分のデッキ）</label>
         <select id="filtermydeck" onchange="updatestats()">
             <option value="すべて">すべてのマイデッキ</option>
         </select>
         <button type="button" class="btn-secondary" onclick="toggleSortOrder()">自分のデッキ順序を並び替え（<span id="sort_label">登録順</span>）</button>
-        
+
         <table id="statstable">
             <thead>
                 <tr>
@@ -116,7 +111,6 @@
             </tfoot>
         </table>
 
-        <!-- 直近10試合の履歴テーブル -->
         <h3>直近10試合の履歴</h3>
         <table id="recenttable">
             <thead>
@@ -135,7 +129,7 @@
                 </tr>
             </tfoot>
         </table>
-        
+
         <button type="button" class="btn-danger" onclick="clearrecords()">全データをリセット</button>
     </div>
 
@@ -149,7 +143,6 @@
             records = [];
         }
 
-        // 既存データにシーズンがない場合はデフォルトシーズンを補完
         records = records.map(r => ({
             ...r,
             season: r.season || DEFAULT_SEASON
@@ -330,7 +323,7 @@
         function buildSelectOptions(selectId, deckList) {
             const select = document.getElementById(selectId);
             const currentVal = select.value;
-            
+
             select.innerHTML = '<option value="">-- 選択してください --</option>';
             deckList.forEach(deck => {
                 select.innerHTML += `<option value="${deck}">${deck}</option>`;
@@ -374,167 +367,4 @@
             let totalLosses = 0;
 
             filteredrecords.forEach(r => {
-                if (!stats[r.oppdeck]) stats[r.oppdeck] = { win: 0, loss: 0 };
-                if (r.result === '勝利') {
-                    stats[r.oppdeck].win++;
-                    totalWins++;
-                } else {
-                    stats[r.oppdeck].loss++;
-                    totalLosses++;
-                }
-            });
-
-            const tbody = document.querySelector('#statstable tbody');
-            tbody.innerHTML = '';
-            
-            Object.keys(stats).forEach(deck => {
-                const data = stats[deck];
-                const total = data.win + data.loss;
-                const rate = ((data.win / total) * 100).toFixed(1);
-                tbody.innerHTML += `<tr><td><span class="deck-cell">${deck}</span></td><td>${total}</td><td>${data.win} - ${data.loss}</td><td>${rate}%</td></tr>`;
-            });
-
-            const grandTotal = totalWins + totalLosses;
-            const overallRate = grandTotal > 0 ? ((totalWins / grandTotal) * 100).toFixed(1) : "0.0";
-
-            document.getElementById('total_matches').textContent = grandTotal;
-            document.getElementById('total_wins_losses').textContent = `${totalWins} - ${totalLosses}`;
-            document.getElementById('total_win_rate').textContent = `${overallRate}%`;
-
-            updateRecent10(filteredrecords);
-        }
-
-        function updateRecent10(filteredrecords) {
-            const recent10 = filteredrecords.slice(-10).reverse();
-            const recentTbody = document.querySelector('#recenttable tbody');
-            recentTbody.innerHTML = '';
-
-            let recentWins = 0;
-
-            recent10.forEach(r => {
-                const isWin = r.result === '勝利';
-                if (isWin) recentWins++;
-                
-                const resultMark = isWin ? '<span class="win">○</span>' : '<span class="loss">✕</span>';
-
-                recentTbody.innerHTML += `
-                    <tr>
-                        <td><span class="deck-cell">${r.mydeck}</span></td>
-                        <td><span class="deck-cell">${r.oppdeck}</span></td>
-                        <td>${r.turn}</td>
-                        <td>${resultMark}</td>
-                    </tr>
-                `;
-            });
-
-            const recentTotal = recent10.length;
-            const recentRate = recentTotal > 0 ? ((recentWins / recentTotal) * 100).toFixed(1) : "0.0";
-            document.getElementById('recent_win_rate').textContent = `${recentRate}%`;
-        }
-
-        function clearrecords() {
-            if (confirm('これまでの対戦データをすべて削除します。よろしいですか？')) {
-                records = [];
-                customSeasons = [];
-                localStorage.removeItem('pokepoke_records');
-                localStorage.removeItem('pokepoke_seasons');
-                sortMode = 0;
-                document.getElementById('sort_label').textContent = '登録順';
-                refreshSeasonDropdowns(DEFAULT_SEASON);
-                refreshDeckDropdowns();
-                updatefilteroptions();
-                updatestats();
-            }
-        }
-
-        refreshSeasonDropdowns(DEFAULT_SEASON);
-        refreshDeckDropdowns();
-        updatefilteroptions();
-        updatestats();
-    </script>
-</body>
-</html>
-filter(r => filtervalue.value === 'すべて' || r.mydeck === filtervalue.value);
-
-            let totalWins = 0;
-            let totalLosses = 0;
-
-            filteredrecords.forEach(r => {
-                if (!stats[r.oppdeck]) stats[r.oppdeck] = { win: 0, loss: 0 };
-                if (r.result === '勝利') {
-                    stats[r.oppdeck].win++;
-                    totalWins++;
-                } else {
-                    stats[r.oppdeck].loss++;
-                    totalLosses++;
-                }
-            });
-
-            const tbody = document.querySelector('#statstable tbody');
-            tbody.innerHTML = '';
-            
-            Object.keys(stats).forEach(deck => {
-                const data = stats[deck];
-                const total = data.win + data.loss;
-                const rate = ((data.win / total) * 100).toFixed(1);
-                tbody.innerHTML += `<tr><td><span class="deck-cell">${deck}</span></td><td>${total}</td><td>${data.win} - ${data.loss}</td><td>${rate}%</td></tr>`;
-            });
-
-            // 合計行の更新
-            const grandTotal = totalWins + totalLosses;
-            const overallRate = grandTotal > 0 ? ((totalWins / grandTotal) * 100).toFixed(1) : "0.0";
-
-            document.getElementById('total_matches').textContent = grandTotal;
-            document.getElementById('total_wins_losses').textContent = `${totalWins} - ${totalLosses}`;
-            document.getElementById('total_win_rate').textContent = `${overallRate}%`;
-
-            // 直近10試合の更新
-            updateRecent10(filteredrecords);
-        }
-
-        function updateRecent10(filteredrecords) {
-            const recent10 = filteredrecords.slice(-10).reverse();
-            const recentTbody = document.querySelector('#recenttable tbody');
-            recentTbody.innerHTML = '';
-
-            let recentWins = 0;
-
-            recent10.forEach(r => {
-                const isWin = r.result === '勝利';
-                if (isWin) recentWins++;
-                
-                const resultMark = isWin ? '<span class="win">○</span>' : '<span class="loss">✕</span>';
-
-                recentTbody.innerHTML += `
-                    <tr>
-                        <td><span class="deck-cell">${r.mydeck}</span></td>
-                        <td><span class="deck-cell">${r.oppdeck}</span></td>
-                        <td>${r.turn}</td>
-                        <td>${resultMark}</td>
-                    </tr>
-                `;
-            });
-
-            const recentTotal = recent10.length;
-            const recentRate = recentTotal > 0 ? ((recentWins / recentTotal) * 100).toFixed(1) : "0.0";
-            document.getElementById('recent_win_rate').textContent = `${recentRate}%`;
-        }
-
-        function clearrecords() {
-            if (confirm('これまでの対戦データをすべて削除します。よろしいですか？')) {
-                records = [];
-                localStorage.removeItem('pokepoke_records');
-                sortMode = 0;
-                document.getElementById('sort_label').textContent = '登録順';
-                refreshDeckDropdowns();
-                updatefilteroptions();
-                updatestats();
-            }
-        }
-
-        refreshDeckDropdowns();
-        updatefilteroptions();
-        updatestats();
-    </script>
-</body>
-</html>
+                if (!stats[r.oppdeck]) stats[r.oppdeck]

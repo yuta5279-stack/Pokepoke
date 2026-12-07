@@ -15,6 +15,9 @@
         button.btn-secondary { background: #6c757d; margin-top: 6px; font-size: 0.85rem; padding: 6px; }
         button.btn-danger { background: #dc3545; margin-top: 10px; }
 
+        .hidden-input { display: none; margin-top: 6px; }
+        .visible-input { display: block; margin-top: 6px; }
+
         table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; table-layout: fixed; }
         th, td { border: 1px solid #ddd; padding: 8px 4px; text-align: center; vertical-align: middle; }
         th { background: #eee; }
@@ -46,21 +49,21 @@
             <option value="シーズン1">シーズン1</option>
             <option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>
         </select>
-        <input type="text" id="season_text" placeholder="例: シーズン2" style="display: none; margin-top: 6px;">
+        <input type="text" id="season_text" class="hidden-input" placeholder="例: シーズン2">
 
         <label>自分のデッキ</label>
         <select id="mydeck_select" onchange="toggleDeckInput('mydeck')">
             <option value="">-- 選択してください --</option>
             <option value="__NEW__">＋ 新しいデッキを直接入力</option>
         </select>
-        <input type="text" id="mydeck_text" placeholder="例: カイリュー" style="display: none; margin-top: 6px;">
+        <input type="text" id="mydeck_text" class="hidden-input" placeholder="例: カイリュー">
 
         <label>相手のデッキ</label>
         <select id="oppdeck_select" onchange="toggleDeckInput('oppdeck')">
             <option value="">-- 選択してください --</option>
             <option value="__NEW__">＋ 新しいデッキを直接入力</option>
         </select>
-        <input type="text" id="oppdeck_text" placeholder="例: ミュウツーex" style="display: none; margin-top: 6px;">
+        <input type="text" id="oppdeck_text" class="hidden-input" placeholder="例: ミュウツーex">
 
         <label>手番</label>
         <select id="turn">
@@ -170,6 +173,19 @@
             "ドラゴンその他"
         ];
 
+        function setInputVisibility(inputEl, isVisible, clearValue = false) {
+            if (!inputEl) return;
+            if (isVisible) {
+                inputEl.classList.remove('hidden-input');
+                inputEl.classList.add('visible-input');
+                if (clearValue) inputEl.value = '';
+            } else {
+                inputEl.classList.remove('visible-input');
+                inputEl.classList.add('hidden-input');
+                if (clearValue) inputEl.value = '';
+            }
+        }
+
         function saveState() {
             localStorage.setItem('pokepoke_records', JSON.stringify(records));
             localStorage.setItem('pokepoke_seasons', JSON.stringify(customSeasons));
@@ -184,11 +200,10 @@
             const select = document.getElementById('season_select');
             const textInput = document.getElementById('season_text');
             if (select.value === '__NEW_SEASON__') {
-                textInput.style.display = 'block';
+                setInputVisibility(textInput, true, true);
                 textInput.focus();
             } else {
-                textInput.style.display = 'none';
-                textInput.value = '';
+                setInputVisibility(textInput, false, true);
             }
         }
 
@@ -204,17 +219,13 @@
         function toggleDeckInput(target, keepText = false) {
             const select = document.getElementById(target + '_select');
             const textInput = document.getElementById(target + '_text');
+            if (!select || !textInput) return;
+
             if (select.value === '__NEW__') {
-                textInput.style.display = 'block';
-                if (!keepText) {
-                    textInput.value = '';
-                    textInput.focus();
-                }
+                setInputVisibility(textInput, true, !keepText);
+                if (!keepText) textInput.focus();
             } else {
-                textInput.style.display = 'none';
-                if (!keepText) {
-                    textInput.value = '';
-                }
+                setInputVisibility(textInput, false, !keepText);
             }
         }
 
@@ -287,21 +298,17 @@
             }
 
             refreshSeasonDropdowns(season);
-            document.getElementById('season_text').style.display = 'none';
-            document.getElementById('season_text').value = '';
-
-            // 保存後は自分のデッキは追加したデッキを選択状態にし、相手デッキは未選択に戻す
-            document.getElementById('mydeck_select').value = mydeck;
-            document.getElementById('mydeck_text').style.display = 'none';
-            document.getElementById('mydeck_text').value = '';
-
-            document.getElementById('oppdeck_select').value = '';
-            document.getElementById('oppdeck_text').style.display = 'none';
-            document.getElementById('oppdeck_text').value = '';
+            setInputVisibility(document.getElementById('season_text'), false, true);
 
             refreshDeckDropdowns();
             updatefilteroptions();
             updatestats();
+
+            document.getElementById('mydeck_select').value = mydeck;
+            setInputVisibility(document.getElementById('mydeck_text'), false, true);
+
+            document.getElementById('oppdeck_select').value = '';
+            setInputVisibility(document.getElementById('oppdeck_text'), false, true);
 
             alert(`${season} に保存しました！`);
         }
@@ -327,4 +334,139 @@
         function refreshDeckDropdowns() {
             const allMyDecks = Array.from(new Set(records.map(r => r.mydeck)));
             const recordedOppDecks = records.map(r => r.oppdeck);
-            const combinedOppDecks = Array.from(new Set([...defaultOppDecks, ...
+            const combinedOppDecks = Array.from(new Set([...defaultOppDecks, ...recordedOppDecks]));
+
+            buildSelectOptions('mydeck_select', getSortedDecks(allMyDecks));
+            buildSelectOptions('oppdeck_select', combinedOppDecks);
+
+            toggleDeckInput('mydeck', true);
+            toggleDeckInput('oppdeck', true);
+        }
+
+        function buildSelectOptions(selectId, deckList) {
+            const select = document.getElementById(selectId);
+            const currentVal = select.value;
+
+            select.innerHTML = '<option value="">-- 選択してください --</option>';
+            deckList.forEach(deck => {
+                select.innerHTML += `<option value="${deck}">${deck}</option>`;
+            });
+            select.innerHTML += '<option value="__NEW__">＋ 新しいデッキを直接入力</option>';
+
+            if (currentVal === '__NEW__' || deckList.includes(currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function updatefilteroptions() {
+            const filterselect = document.getElementById('filtermydeck');
+            const currentselection = filterselect.value;
+
+            const mydecks = Array.from(new Set(records.map(r => r.mydeck)));
+            const sortedDecks = getSortedDecks(mydecks);
+
+            filterselect.innerHTML = '<option value="すべて">すべてのマイデッキ</option>';
+            sortedDecks.forEach(deck => {
+                filterselect.innerHTML += `<option value="${deck}">${deck}</option>`;
+            });
+
+            if (sortedDecks.includes(currentselection) || currentselection === 'すべて') {
+                filterselect.value = currentselection;
+            }
+        }
+
+        function updatestats() {
+            const seasonFilter = document.getElementById('filterseason').value;
+            const deckFilter = document.getElementById('filtermydeck').value;
+            const stats = {};
+
+            const filteredrecords = records.filter(r => {
+                const matchSeason = seasonFilter === 'すべて' || (r.season || DEFAULT_SEASON) === seasonFilter;
+                const matchDeck = deckFilter === 'すべて' || r.mydeck === deckFilter;
+                return matchSeason && matchDeck;
+            });
+
+            let totalWins = 0;
+            let totalLosses = 0;
+
+            filteredrecords.forEach(r => {
+                if (!stats[r.oppdeck]) stats[r.oppdeck] = { win: 0, loss: 0 };
+                if (r.result === '勝利') {
+                    stats[r.oppdeck].win++;
+                    totalWins++;
+                } else {
+                    stats[r.oppdeck].loss++;
+                    totalLosses++;
+                }
+            });
+
+            const tbody = document.querySelector('#statstable tbody');
+            tbody.innerHTML = '';
+
+            Object.keys(stats).forEach(deck => {
+                const data = stats[deck];
+                const total = data.win + data.loss;
+                const rate = ((data.win / total) * 100).toFixed(1);
+                tbody.innerHTML += `<tr><td><span class="deck-cell">${deck}</span></td><td>${total}</td><td>${data.win} - ${data.loss}</td><td>${rate}%</td></tr>`;
+            });
+
+            const grandTotal = totalWins + totalLosses;
+            const overallRate = grandTotal > 0 ? ((totalWins / grandTotal) * 100).toFixed(1) : "0.0";
+
+            document.getElementById('total_matches').textContent = grandTotal;
+            document.getElementById('total_wins_losses').textContent = `${totalWins} - ${totalLosses}`;
+            document.getElementById('total_win_rate').textContent = `${overallRate}%`;
+
+            updateRecent10(filteredrecords);
+        }
+
+        function updateRecent10(filteredrecords) {
+            const recent10 = filteredrecords.slice(-10).reverse();
+            const recentTbody = document.querySelector('#recenttable tbody');
+            recentTbody.innerHTML = '';
+
+            let recentWins = 0;
+
+            recent10.forEach(r => {
+                const isWin = r.result === '勝利';
+                if (isWin) recentWins++;
+
+                const resultMark = isWin ? '<span class="win">○</span>' : '<span class="loss">✕</span>';
+
+                recentTbody.innerHTML += `
+                    <tr>
+                        <td><span class="deck-cell">${r.mydeck}</span></td>
+                        <td><span class="deck-cell">${r.oppdeck}</span></td>
+                        <td>${r.turn}</td>
+                        <td>${resultMark}</td>
+                    </tr>
+                `;
+            });
+
+            const recentTotal = recent10.length;
+            const recentRate = recentTotal > 0 ? ((recentWins / recentTotal) * 100).toFixed(1) : "0.0";
+            document.getElementById('recent_win_rate').textContent = `${recentRate}%`;
+        }
+
+        function clearrecords() {
+            if (confirm('これまでの対戦データをすべて削除します。よろしいですか？')) {
+                records = [];
+                customSeasons = [];
+                localStorage.removeItem('pokepoke_records');
+                localStorage.removeItem('pokepoke_seasons');
+                sortMode = 0;
+                document.getElementById('sort_label').textContent = '登録順';
+                refreshSeasonDropdowns(DEFAULT_SEASON);
+                refreshDeckDropdowns();
+                updatefilteroptions();
+                updatestats();
+            }
+        }
+
+        refreshSeasonDropdowns(DEFAULT_SEASON);
+        refreshDeckDropdowns();
+        updatefilteroptions();
+        updatestats();
+    </script>
+</body>
+</html>

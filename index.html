@@ -42,6 +42,14 @@
 
     <div class="card">
         <h2>対戦結果を記録</h2>
+
+        <!-- シーズン選択 -->
+        <label>シーズン</label>
+        <select id="season_select" onchange="toggleSeasonInput()">
+            <option value="シーズン1">シーズン1</option>
+            <option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>
+        </select>
+        <input type="text" id="season_text" placeholder="例: シーズン2" style="display: none; margin-top: 6px;">
         
         <!-- 自分のデッキ選択 -->
         <label>自分のデッキ</label>
@@ -76,6 +84,11 @@
 
     <div class="card">
         <h2>デッキ相性・勝率分析</h2>
+
+        <label>表示シーズン</label>
+        <select id="filterseason" onchange="updatestats()">
+            <option value="すべて">すべてのシーズン</option>
+        </select>
         
         <label>分析対象（自分のデッキ）</label>
         <select id="filtermydeck" onchange="updatestats()">
@@ -127,6 +140,8 @@
     </div>
 
     <script>
+        const DEFAULT_SEASON = 'シーズン1';
+
         let records = [];
         try {
             records = JSON.parse(localStorage.getItem('pokepoke_records')) || [];
@@ -134,7 +149,19 @@
             records = [];
         }
 
-        // デッキ一覧の並び順モード (0: 登録順, 1: 50音順, 2: 逆50音順)
+        // 既存データにシーズンがない場合はデフォルトシーズンを補完
+        records = records.map(r => ({
+            ...r,
+            season: r.season || DEFAULT_SEASON
+        }));
+
+        let customSeasons = [];
+        try {
+            customSeasons = JSON.parse(localStorage.getItem('pokepoke_seasons')) || [];
+        } catch (e) {
+            customSeasons = [];
+        }
+
         let sortMode = 0;
 
         const defaultOppDecks = [
@@ -149,6 +176,37 @@
             "鋼その他",
             "ドラゴンその他"
         ];
+
+        function saveState() {
+            localStorage.setItem('pokepoke_records', JSON.stringify(records));
+            localStorage.setItem('pokepoke_seasons', JSON.stringify(customSeasons));
+        }
+
+        function getAllSeasons() {
+            const fromRecords = records.map(r => r.season || DEFAULT_SEASON);
+            return Array.from(new Set([DEFAULT_SEASON, ...customSeasons, ...fromRecords]));
+        }
+
+        function toggleSeasonInput() {
+            const select = document.getElementById('season_select');
+            const textInput = document.getElementById('season_text');
+            if (select.value === '__NEW_SEASON__') {
+                textInput.style.display = 'block';
+                textInput.focus();
+            } else {
+                textInput.style.display = 'none';
+                textInput.value = '';
+            }
+        }
+
+        function getSeasonValue() {
+            const select = document.getElementById('season_select');
+            const textInput = document.getElementById('season_text');
+            if (select.value === '__NEW_SEASON__') {
+                return textInput.value.trim();
+            }
+            return select.value;
+        }
 
         function toggleDeckInput(target) {
             const select = document.getElementById(target + '_select');
@@ -171,30 +229,67 @@
             return select.value;
         }
 
+        function refreshSeasonDropdowns(preferredSeason) {
+            const seasons = getAllSeasons();
+            const recordSelect = document.getElementById('season_select');
+            const currentRecordVal = preferredSeason || recordSelect.value || DEFAULT_SEASON;
+
+            recordSelect.innerHTML = '';
+            seasons.forEach(s => {
+                recordSelect.innerHTML += `<option value="${s}">${s}</option>`;
+            });
+            recordSelect.innerHTML += '<option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>';
+            recordSelect.value = seasons.includes(currentRecordVal) ? currentRecordVal : DEFAULT_SEASON;
+
+            const filterSelect = document.getElementById('filterseason');
+            const currentFilterVal = filterSelect.value || 'すべて';
+            filterSelect.innerHTML = '<option value="すべて">すべてのシーズン</option>';
+            seasons.forEach(s => {
+                filterSelect.innerHTML += `<option value="${s}">${s}</option>`;
+            });
+            if (seasons.includes(currentFilterVal) || currentFilterVal === 'すべて') {
+                filterSelect.value = currentFilterVal;
+            }
+        }
+
         function addrecord() {
+            const season = getSeasonValue();
             const mydeck = getDeckValue('mydeck');
             const oppdeck = getDeckValue('oppdeck');
             const turn = document.getElementById('turn').value;
             const result = document.getElementById('result').value;
 
+            if (!season) {
+                alert('シーズンを選択または入力してください');
+                return;
+            }
             if (!mydeck || !oppdeck) {
                 alert('自分と相手のデッキを選択または入力してください');
                 return;
             }
 
-            records.push({ 
-                mydeck: mydeck, 
-                oppdeck: oppdeck, 
-                turn: turn, 
-                result: result, 
-                date: new Date().toLocaleDateString() 
+            if (!customSeasons.includes(season) && season !== DEFAULT_SEASON) {
+                customSeasons.push(season);
+            }
+
+            records.push({
+                season: season,
+                mydeck: mydeck,
+                oppdeck: oppdeck,
+                turn: turn,
+                result: result,
+                date: new Date().toLocaleDateString()
             });
-            
+
             try {
-                localStorage.setItem('pokepoke_records', JSON.stringify(records));
+                saveState();
             } catch (e) {
                 alert('保存に失敗しました');
             }
+
+            refreshSeasonDropdowns(season);
+            document.getElementById('season_text').style.display = 'none';
+            document.getElementById('season_text').value = '';
 
             refreshDeckDropdowns();
             updatefilteroptions();
@@ -202,7 +297,7 @@
 
             document.getElementById('oppdeck_select').value = '';
             toggleDeckInput('oppdeck');
-            alert('保存しました！');
+            alert(`${season} に保存しました！`);
         }
 
         function getSortedDecks(deckList) {
@@ -225,13 +320,10 @@
 
         function refreshDeckDropdowns() {
             const allMyDecks = Array.from(new Set(records.map(r => r.mydeck)));
-            
-            // 相手デッキは「デフォルトの固定項目」＋「過去に自分が入力した対戦相手」を統合
             const recordedOppDecks = records.map(r => r.oppdeck);
             const combinedOppDecks = Array.from(new Set([...defaultOppDecks, ...recordedOppDecks]));
 
             buildSelectOptions('mydeck_select', getSortedDecks(allMyDecks));
-            // 相手デッキのプルダウンは固定プリセットを上部にし、カスタム入力はそのまま反映
             buildSelectOptions('oppdeck_select', combinedOppDecks);
         }
 
@@ -268,10 +360,101 @@
         }
 
         function updatestats() {
-            const filtervalue = document.getElementById('filtermydeck');
+            const seasonFilter = document.getElementById('filterseason').value;
+            const deckFilter = document.getElementById('filtermydeck').value;
             const stats = {};
 
-            const filteredrecords = records.filter(r => filtervalue.value === 'すべて' || r.mydeck === filtervalue.value);
+            const filteredrecords = records.filter(r => {
+                const matchSeason = seasonFilter === 'すべて' || (r.season || DEFAULT_SEASON) === seasonFilter;
+                const matchDeck = deckFilter === 'すべて' || r.mydeck === deckFilter;
+                return matchSeason && matchDeck;
+            });
+
+            let totalWins = 0;
+            let totalLosses = 0;
+
+            filteredrecords.forEach(r => {
+                if (!stats[r.oppdeck]) stats[r.oppdeck] = { win: 0, loss: 0 };
+                if (r.result === '勝利') {
+                    stats[r.oppdeck].win++;
+                    totalWins++;
+                } else {
+                    stats[r.oppdeck].loss++;
+                    totalLosses++;
+                }
+            });
+
+            const tbody = document.querySelector('#statstable tbody');
+            tbody.innerHTML = '';
+            
+            Object.keys(stats).forEach(deck => {
+                const data = stats[deck];
+                const total = data.win + data.loss;
+                const rate = ((data.win / total) * 100).toFixed(1);
+                tbody.innerHTML += `<tr><td><span class="deck-cell">${deck}</span></td><td>${total}</td><td>${data.win} - ${data.loss}</td><td>${rate}%</td></tr>`;
+            });
+
+            const grandTotal = totalWins + totalLosses;
+            const overallRate = grandTotal > 0 ? ((totalWins / grandTotal) * 100).toFixed(1) : "0.0";
+
+            document.getElementById('total_matches').textContent = grandTotal;
+            document.getElementById('total_wins_losses').textContent = `${totalWins} - ${totalLosses}`;
+            document.getElementById('total_win_rate').textContent = `${overallRate}%`;
+
+            updateRecent10(filteredrecords);
+        }
+
+        function updateRecent10(filteredrecords) {
+            const recent10 = filteredrecords.slice(-10).reverse();
+            const recentTbody = document.querySelector('#recenttable tbody');
+            recentTbody.innerHTML = '';
+
+            let recentWins = 0;
+
+            recent10.forEach(r => {
+                const isWin = r.result === '勝利';
+                if (isWin) recentWins++;
+                
+                const resultMark = isWin ? '<span class="win">○</span>' : '<span class="loss">✕</span>';
+
+                recentTbody.innerHTML += `
+                    <tr>
+                        <td><span class="deck-cell">${r.mydeck}</span></td>
+                        <td><span class="deck-cell">${r.oppdeck}</span></td>
+                        <td>${r.turn}</td>
+                        <td>${resultMark}</td>
+                    </tr>
+                `;
+            });
+
+            const recentTotal = recent10.length;
+            const recentRate = recentTotal > 0 ? ((recentWins / recentTotal) * 100).toFixed(1) : "0.0";
+            document.getElementById('recent_win_rate').textContent = `${recentRate}%`;
+        }
+
+        function clearrecords() {
+            if (confirm('これまでの対戦データをすべて削除します。よろしいですか？')) {
+                records = [];
+                customSeasons = [];
+                localStorage.removeItem('pokepoke_records');
+                localStorage.removeItem('pokepoke_seasons');
+                sortMode = 0;
+                document.getElementById('sort_label').textContent = '登録順';
+                refreshSeasonDropdowns(DEFAULT_SEASON);
+                refreshDeckDropdowns();
+                updatefilteroptions();
+                updatestats();
+            }
+        }
+
+        refreshSeasonDropdowns(DEFAULT_SEASON);
+        refreshDeckDropdowns();
+        updatefilteroptions();
+        updatestats();
+    </script>
+</body>
+</html>
+filter(r => filtervalue.value === 'すべて' || r.mydeck === filtervalue.value);
 
             let totalWins = 0;
             let totalLosses = 0;

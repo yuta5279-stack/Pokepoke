@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ポケポケ戦績・相性チェッカー</title>
+    <title>ポケポケ戦績・相性トラッカー</title>
     <style>
         body { font-family: sans-serif; padding: 15px; background: #f4f4f7; color: #333; }
         h1, h2 { font-size: 1.2rem; margin-top: 0; }
@@ -14,14 +14,18 @@
         button { background: #28a745; color: white; font-weight: bold; border: none; margin-top: 15px; cursor: pointer; }
         button.btn-secondary { background: #6c757d; margin-top: 6px; font-size: 0.85rem; padding: 6px; }
         button.btn-danger { background: #dc3545; margin-top: 10px; }
+        button.btn-del { width: auto; background: none; color: #999; padding: 0 6px; margin: 0; font-size: 1rem; }
 
-        .hidden-input { display: none; margin-top: 6px; }
-        .visible-input { display: block; margin-top: 6px; }
+        .hidden-input { display: none; }
+        .extra-input { margin-top: 6px; }
+        .row-buttons { display: flex; gap: 6px; }
 
         table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; table-layout: fixed; }
         th, td { border: 1px solid #ddd; padding: 8px 4px; text-align: center; vertical-align: middle; }
         th { background: #eee; }
         tfoot tr { background: #f9f9f9; font-weight: bold; }
+        tfoot tr.sub-row { font-weight: normal; color: #555; }
+        td.empty { color: #999; }
 
         .deck-cell {
             white-space: nowrap;
@@ -35,6 +39,13 @@
 
         .win { color: #d9534f; font-weight: bold; }
         .loss { color: #0275d8; font-weight: bold; }
+
+        .toast {
+            position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+            background: rgba(0,0,0,0.8); color: white; padding: 10px 18px; border-radius: 20px;
+            font-size: 0.9rem; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 10;
+        }
+        .toast.show { opacity: 1; }
     </style>
 </head>
 <body>
@@ -45,25 +56,16 @@
         <h2>対戦結果を記録</h2>
 
         <label>シーズン</label>
-        <select id="season_select" onchange="toggleSeasonInput()">
-            <option value="シーズン1">シーズン1</option>
-            <option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>
-        </select>
-        <input type="text" id="season_text" class="hidden-input" placeholder="例: シーズン2">
+        <select id="season_select" onchange="シーズン入力切替()"></select>
+        <input type="text" id="season_text" class="extra-input hidden-input" placeholder="例: シーズン2">
 
         <label>自分のデッキ</label>
-        <select id="mydeck_select" onchange="toggleDeckInput('mydeck')">
-            <option value="">-- 選択してください --</option>
-            <option value="__NEW__">＋ 新しいデッキを直接入力</option>
-        </select>
-        <input type="text" id="mydeck_text" class="hidden-input" placeholder="例: カイリュー">
+        <select id="mydeck_select" onchange="デッキ入力切替('mydeck')"></select>
+        <input type="text" id="mydeck_text" class="extra-input hidden-input" placeholder="例: カイリュー">
 
         <label>相手のデッキ</label>
-        <select id="oppdeck_select" onchange="toggleDeckInput('oppdeck')">
-            <option value="">-- 選択してください --</option>
-            <option value="__NEW__">＋ 新しいデッキを直接入力</option>
-        </select>
-        <input type="text" id="oppdeck_text" class="hidden-input" placeholder="例: ミュウツーex">
+        <select id="oppdeck_select" onchange="デッキ入力切替('oppdeck')"></select>
+        <input type="text" id="oppdeck_text" class="extra-input hidden-input" placeholder="例: ミュウツーex">
 
         <label>手番</label>
         <select id="turn">
@@ -77,22 +79,18 @@
             <option value="敗北">敗北</option>
         </select>
 
-        <button type="button" onclick="addrecord()">記録を保存</button>
+        <button type="button" onclick="記録する()">記録を保存</button>
     </div>
 
     <div class="card">
         <h2>デッキ相性・勝率分析</h2>
 
         <label>表示シーズン</label>
-        <select id="filterseason" onchange="updatestats()">
-            <option value="すべて">すべてのシーズン</option>
-        </select>
+        <select id="filterseason" onchange="集計更新()"></select>
 
         <label>分析対象（自分のデッキ）</label>
-        <select id="filtermydeck" onchange="updatestats()">
-            <option value="すべて">すべてのマイデッキ</option>
-        </select>
-        <button type="button" class="btn-secondary" onclick="toggleSortOrder()">自分のデッキ順序を並び替え（<span id="sort_label">登録順</span>）</button>
+        <select id="filtermydeck" onchange="集計更新()"></select>
+        <button type="button" class="btn-secondary" onclick="並び順切替()">自分のデッキ順序を並び替え（<span id="sort_label">登録順</span>）</button>
 
         <table id="statstable">
             <thead>
@@ -105,11 +103,23 @@
             </thead>
             <tbody></tbody>
             <tfoot>
-                <tr id="total_row">
+                <tr>
                     <td>合計</td>
                     <td id="total_matches">0</td>
                     <td id="total_wins_losses">0 - 0</td>
                     <td id="total_win_rate">0.0%</td>
+                </tr>
+                <tr class="sub-row">
+                    <td>先攻時</td>
+                    <td id="first_matches">0</td>
+                    <td id="first_wins_losses">0 - 0</td>
+                    <td id="first_win_rate">0.0%</td>
+                </tr>
+                <tr class="sub-row">
+                    <td>後攻時</td>
+                    <td id="second_matches">0</td>
+                    <td id="second_wins_losses">0 - 0</td>
+                    <td id="second_win_rate">0.0%</td>
                 </tr>
             </tfoot>
         </table>
@@ -118,355 +128,377 @@
         <table id="recenttable">
             <thead>
                 <tr>
-                    <th style="width: 30%;">自デッキ</th>
-                    <th style="width: 30%;">敵デッキ</th>
-                    <th style="width: 20%;">先/後</th>
-                    <th style="width: 20%;">勝敗</th>
+                    <th style="width: 29%;">自デッキ</th>
+                    <th style="width: 29%;">敵デッキ</th>
+                    <th style="width: 16%;">先/後</th>
+                    <th style="width: 13%;">勝敗</th>
+                    <th style="width: 13%;">削除</th>
                 </tr>
             </thead>
             <tbody></tbody>
             <tfoot>
                 <tr>
                     <td colspan="3" style="text-align: right;">直近10試合の勝率:</td>
-                    <td id="recent_win_rate">0.0%</td>
+                    <td colspan="2" id="recent_win_rate">0.0%</td>
                 </tr>
             </tfoot>
         </table>
-
-        <button type="button" class="btn-danger" onclick="clearrecords()">全データをリセット</button>
     </div>
 
+    <div class="card">
+        <h2>データ管理</h2>
+        <div class="row-buttons">
+            <button type="button" class="btn-secondary" onclick="バックアップを保存()">バックアップを保存</button>
+            <button type="button" class="btn-secondary" onclick="document.getElementById('import_file').click()">バックアップを読込</button>
+        </div>
+        <input type="file" id="import_file" accept=".json,application/json" style="display: none;" onchange="バックアップを読込(this)">
+        <button type="button" class="btn-danger" onclick="全データをリセット()">全データをリセット</button>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
     <script>
-        const DEFAULT_SEASON = 'シーズン1';
+        // ===== 定数 =====
+        const 既定シーズン = 'シーズン1';
+        const 全て = '__ALL__';
+        const 新規デッキ = '__NEW__';
+        const 新規シーズン = '__NEW_SEASON__';
+        const 並び順の名前 = ['登録順', '50音順', '逆50音順'];
+        // 保存キーは旧版と同じ（今までのデータをそのまま引き継ぐため）
+        const 保存キー = { 記録: 'pokepoke_records', シーズン: 'pokepoke_seasons', 並び順: 'pokepoke_sortmode' };
 
-        let records = [];
-        try {
-            records = JSON.parse(localStorage.getItem('pokepoke_records')) || [];
-        } catch (e) {
-            records = [];
-        }
-
-        records = records.map(r => ({
-            ...r,
-            season: r.season || DEFAULT_SEASON
-        }));
-
-        let customSeasons = [];
-        try {
-            customSeasons = JSON.parse(localStorage.getItem('pokepoke_seasons')) || [];
-        } catch (e) {
-            customSeasons = [];
-        }
-
-        let sortMode = 0;
-
-        const defaultOppDecks = [
-            "無色その他",
-            "雷その他",
-            "悪その他",
-            "草その他",
-            "炎その他",
-            "水その他",
-            "闘その他",
-            "超その他",
-            "鋼その他",
-            "ドラゴンその他"
+        const 既定相手デッキ = [
+            '無色その他', '雷その他', '悪その他', '草その他', '炎その他',
+            '水その他', '闘その他', '超その他', '鋼その他', 'ドラゴンその他'
         ];
 
-        function setInputVisibility(inputEl, isVisible, clearValue = false) {
-            if (!inputEl) return;
-            if (isVisible) {
-                inputEl.classList.remove('hidden-input');
-                inputEl.classList.add('visible-input');
-                if (clearValue) inputEl.value = '';
-            } else {
-                inputEl.classList.remove('visible-input');
-                inputEl.classList.add('hidden-input');
-                if (clearValue) inputEl.value = '';
-            }
-        }
+        // ===== 共通処理 =====
+        const 要素 = id => document.getElementById(id);
 
-        function saveState() {
-            localStorage.setItem('pokepoke_records', JSON.stringify(records));
-            localStorage.setItem('pokepoke_seasons', JSON.stringify(customSeasons));
-        }
-
-        function getAllSeasons() {
-            const fromRecords = records.map(r => r.season || DEFAULT_SEASON);
-            return Array.from(new Set([DEFAULT_SEASON, ...customSeasons, ...fromRecords]));
-        }
-
-        function toggleSeasonInput() {
-            const select = document.getElementById('season_select');
-            const textInput = document.getElementById('season_text');
-            if (select.value === '__NEW_SEASON__') {
-                setInputVisibility(textInput, true, true);
-                textInput.focus();
-            } else {
-                setInputVisibility(textInput, false, true);
-            }
-        }
-
-        function getSeasonValue() {
-            const select = document.getElementById('season_select');
-            const textInput = document.getElementById('season_text');
-            if (select.value === '__NEW_SEASON__') {
-                return textInput.value.trim();
-            }
-            return select.value;
-        }
-
-        function toggleDeckInput(target, keepText = false) {
-            const select = document.getElementById(target + '_select');
-            const textInput = document.getElementById(target + '_text');
-            if (!select || !textInput) return;
-
-            if (select.value === '__NEW__') {
-                setInputVisibility(textInput, true, !keepText);
-                if (!keepText) textInput.focus();
-            } else {
-                setInputVisibility(textInput, false, !keepText);
-            }
-        }
-
-        function getDeckValue(target) {
-            const select = document.getElementById(target + '_select');
-            const textInput = document.getElementById(target + '_text');
-            if (select.value === '__NEW__') {
-                return textInput.value.trim();
-            }
-            return select.value;
-        }
-
-        function refreshSeasonDropdowns(preferredSeason) {
-            const seasons = getAllSeasons();
-            const recordSelect = document.getElementById('season_select');
-            const currentRecordVal = preferredSeason || recordSelect.value || DEFAULT_SEASON;
-
-            recordSelect.innerHTML = '';
-            seasons.forEach(s => {
-                recordSelect.innerHTML += `<option value="${s}">${s}</option>`;
-            });
-            recordSelect.innerHTML += '<option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>';
-            recordSelect.value = seasons.includes(currentRecordVal) ? currentRecordVal : DEFAULT_SEASON;
-            toggleSeasonInput();
-
-            const filterSelect = document.getElementById('filterseason');
-            const currentFilterVal = filterSelect.value || 'すべて';
-            filterSelect.innerHTML = '<option value="すべて">すべてのシーズン</option>';
-            seasons.forEach(s => {
-                filterSelect.innerHTML += `<option value="${s}">${s}</option>`;
-            });
-            if (seasons.includes(currentFilterVal) || currentFilterVal === 'すべて') {
-                filterSelect.value = currentFilterVal;
-            }
-        }
-
-        function addrecord() {
-            const season = getSeasonValue();
-            const mydeck = getDeckValue('mydeck');
-            const oppdeck = getDeckValue('oppdeck');
-            const turn = document.getElementById('turn').value;
-            const result = document.getElementById('result').value;
-
-            if (!season) {
-                alert('シーズンを選択または入力してください');
-                return;
-            }
-            if (!mydeck || !oppdeck) {
-                alert('自分と相手のデッキを選択または入力してください');
-                return;
-            }
-
-            if (!customSeasons.includes(season) && season !== DEFAULT_SEASON) {
-                customSeasons.push(season);
-            }
-
-            records.push({
-                season: season,
-                mydeck: mydeck,
-                oppdeck: oppdeck,
-                turn: turn,
-                result: result,
-                date: new Date().toLocaleDateString()
-            });
-
+        function 読込(キー, 既定値) {
             try {
-                saveState();
+                const 値 = JSON.parse(localStorage.getItem(キー));
+                return 値 ?? 既定値;
             } catch (e) {
-                alert('保存に失敗しました');
+                return 既定値;
             }
-
-            refreshSeasonDropdowns(season);
-            setInputVisibility(document.getElementById('season_text'), false, true);
-
-            refreshDeckDropdowns();
-            updatefilteroptions();
-            updatestats();
-
-            document.getElementById('mydeck_select').value = mydeck;
-            setInputVisibility(document.getElementById('mydeck_text'), false, true);
-
-            document.getElementById('oppdeck_select').value = '';
-            setInputVisibility(document.getElementById('oppdeck_text'), false, true);
-
-            alert(`${season} に保存しました！`);
         }
 
-        function getSortedDecks(deckList) {
-            let sorted = [...deckList];
-            if (sortMode === 1) {
-                sorted.sort((a, b) => a.localeCompare(b, 'ja'));
-            } else if (sortMode === 2) {
-                sorted.sort((a, b) => b.localeCompare(a, 'ja'));
+        // 表に入れる文字の無害化（デッキ名に < や " があっても表示が崩れないように）
+        function エスケープ(文字) {
+            return String(文字).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function 通知(メッセージ) {
+            const 枠 = 要素('toast');
+            枠.textContent = メッセージ;
+            枠.classList.add('show');
+            clearTimeout(通知.タイマー);
+            通知.タイマー = setTimeout(() => 枠.classList.remove('show'), 1800);
+        }
+
+        function 入力欄の表示(入力欄, 表示する, 消す = false) {
+            入力欄.classList.toggle('hidden-input', !表示する);
+            if (消す) 入力欄.value = '';
+        }
+
+        function 選択肢を作る(セレクト, 一覧, 先頭 = null, 末尾 = null) {
+            セレクト.innerHTML = '';
+            if (先頭) セレクト.add(new Option(先頭.text, 先頭.value));
+            一覧.forEach(v => セレクト.add(new Option(v, v)));
+            if (末尾) セレクト.add(new Option(末尾.text, 末尾.value));
+        }
+
+        function 勝率(勝, 試合数) {
+            return 試合数 > 0 ? ((勝 / 試合数) * 100).toFixed(1) : '0.0';
+        }
+
+        // ===== データ =====
+        let records = 読込(保存キー.記録, []);
+        if (!Array.isArray(records)) records = [];
+        records = records.map(r => ({ ...r, season: r.season || 既定シーズン }));
+
+        let customSeasons = 読込(保存キー.シーズン, []);
+        if (!Array.isArray(customSeasons)) customSeasons = [];
+
+        let 並び順 = Number(読込(保存キー.並び順, 0)) || 0;
+        if (並び順 < 0 || 並び順 > 2) 並び順 = 0;
+
+        function 保存する() {
+            try {
+                localStorage.setItem(保存キー.記録, JSON.stringify(records));
+                localStorage.setItem(保存キー.シーズン, JSON.stringify(customSeasons));
+                localStorage.setItem(保存キー.並び順, JSON.stringify(並び順));
+                return true;
+            } catch (e) {
+                alert('保存に失敗しました。プライベートブラウズになっていないか確認してください。');
+                return false;
             }
-            return sorted;
         }
 
-        function toggleSortOrder() {
-            sortMode = (sortMode + 1) % 3;
-            const labels = ['登録順', '50音順', '逆50音順'];
-            document.getElementById('sort_label').textContent = labels[sortMode];
-            refreshDeckDropdowns();
-            updatefilteroptions();
+        function 全シーズン取得() {
+            const 記録内 = records.map(r => r.season || 既定シーズン);
+            return Array.from(new Set([既定シーズン, ...customSeasons, ...記録内]));
         }
 
-        function refreshDeckDropdowns() {
-            const allMyDecks = Array.from(new Set(records.map(r => r.mydeck)));
-            const recordedOppDecks = records.map(r => r.oppdeck);
-            const combinedOppDecks = Array.from(new Set([...defaultOppDecks, ...recordedOppDecks]));
-
-            buildSelectOptions('mydeck_select', getSortedDecks(allMyDecks));
-            buildSelectOptions('oppdeck_select', combinedOppDecks);
-
-            toggleDeckInput('mydeck', true);
-            toggleDeckInput('oppdeck', true);
+        // ===== 入力欄 =====
+        function シーズン入力切替() {
+            const 新規 = 要素('season_select').value === 新規シーズン;
+            入力欄の表示(要素('season_text'), 新規, true);
+            if (新規) 要素('season_text').focus();
         }
 
-        function buildSelectOptions(selectId, deckList) {
-            const select = document.getElementById(selectId);
-            const currentVal = select.value;
+        function シーズン取得() {
+            const 選択 = 要素('season_select').value;
+            return 選択 === 新規シーズン ? 要素('season_text').value.trim() : 選択;
+        }
 
-            select.innerHTML = '<option value="">-- 選択してください --</option>';
-            deckList.forEach(deck => {
-                select.innerHTML += `<option value="${deck}">${deck}</option>`;
+        function デッキ入力切替(対象, 文字を残す = false) {
+            const 新規 = 要素(対象 + '_select').value === 新規デッキ;
+            入力欄の表示(要素(対象 + '_text'), 新規, !文字を残す);
+            if (新規 && !文字を残す) 要素(対象 + '_text').focus();
+        }
+
+        function デッキ取得(対象) {
+            const 選択 = 要素(対象 + '_select').value;
+            return 選択 === 新規デッキ ? 要素(対象 + '_text').value.trim() : 選択;
+        }
+
+        // ===== プルダウン更新 =====
+        function シーズン一覧更新(優先シーズン) {
+            const 一覧 = 全シーズン取得();
+
+            const 記録用 = 要素('season_select');
+            const 希望 = 優先シーズン || 記録用.value;
+            選択肢を作る(記録用, 一覧, null, { value: 新規シーズン, text: '＋ 新しいシーズンを追加' });
+            記録用.value = 一覧.includes(希望) ? 希望 : 既定シーズン;
+            入力欄の表示(要素('season_text'), false, true);
+
+            const 表示用 = 要素('filterseason');
+            const 現在 = 表示用.value;
+            選択肢を作る(表示用, 一覧, { value: 全て, text: 'すべてのシーズン' });
+            表示用.value = 一覧.includes(現在) ? 現在 : 全て;
+        }
+
+        function デッキ並び替え(一覧) {
+            const 結果 = [...一覧];
+            if (並び順 === 1) 結果.sort((a, b) => a.localeCompare(b, 'ja'));
+            if (並び順 === 2) 結果.sort((a, b) => b.localeCompare(a, 'ja'));
+            return 結果;
+        }
+
+        function デッキ選択肢更新(id, 一覧) {
+            const セレクト = 要素(id);
+            const 現在 = セレクト.value;
+            選択肢を作る(セレクト, 一覧,
+                { value: '', text: '-- 選択してください --' },
+                { value: 新規デッキ, text: '＋ 新しいデッキを直接入力' });
+            セレクト.value = (現在 === 新規デッキ || 一覧.includes(現在)) ? 現在 : '';
+        }
+
+        function デッキ一覧更新() {
+            const 自分 = Array.from(new Set(records.map(r => r.mydeck)));
+            const 相手 = Array.from(new Set([...既定相手デッキ, ...records.map(r => r.oppdeck)]));
+            デッキ選択肢更新('mydeck_select', デッキ並び替え(自分));
+            デッキ選択肢更新('oppdeck_select', 相手);
+            デッキ入力切替('mydeck', true);
+            デッキ入力切替('oppdeck', true);
+        }
+
+        function 絞り込み更新() {
+            const セレクト = 要素('filtermydeck');
+            const 現在 = セレクト.value;
+            const 一覧 = デッキ並び替え(Array.from(new Set(records.map(r => r.mydeck))));
+            選択肢を作る(セレクト, 一覧, { value: 全て, text: 'すべてのマイデッキ' });
+            セレクト.value = 一覧.includes(現在) ? 現在 : 全て;
+        }
+
+        function 並び順切替() {
+            並び順 = (並び順 + 1) % 3;
+            要素('sort_label').textContent = 並び順の名前[並び順];
+            保存する();
+            デッキ一覧更新();
+            絞り込み更新();
+        }
+
+        function 画面全体を更新(優先シーズン) {
+            要素('sort_label').textContent = 並び順の名前[並び順];
+            シーズン一覧更新(優先シーズン);
+            デッキ一覧更新();
+            絞り込み更新();
+            集計更新();
+        }
+
+        // ===== 記録・削除 =====
+        function 記録する() {
+            const season = シーズン取得();
+            const mydeck = デッキ取得('mydeck');
+            const oppdeck = デッキ取得('oppdeck');
+            const turn = 要素('turn').value;
+            const result = 要素('result').value;
+
+            if (!season) { alert('シーズンを選択または入力してください'); return; }
+            if (!mydeck || !oppdeck) { alert('自分と相手のデッキを選択または入力してください'); return; }
+
+            if (season !== 既定シーズン && !customSeasons.includes(season)) customSeasons.push(season);
+
+            records.push({ season, mydeck, oppdeck, turn, result, date: new Date().toLocaleDateString() });
+            if (!保存する()) return;
+
+            画面全体を更新(season);
+
+            // 自分のデッキは続けて使うことが多いので残し、相手デッキだけ空にする
+            要素('mydeck_select').value = mydeck;
+            入力欄の表示(要素('mydeck_text'), false, true);
+            要素('oppdeck_select').value = '';
+            入力欄の表示(要素('oppdeck_text'), false, true);
+
+            通知(`${season} に保存しました（${result}）`);
+        }
+
+        function 記録を削除(番号) {
+            const r = records[番号];
+            if (!r) return;
+            if (!confirm(`この記録を削除しますか？\n${r.mydeck} vs ${r.oppdeck}（${r.turn}・${r.result}）`)) return;
+            records.splice(番号, 1);
+            保存する();
+            画面全体を更新();
+            通知('記録を削除しました');
+        }
+
+        // ===== 集計 =====
+        function 集計更新() {
+            const シーズン条件 = 要素('filterseason').value;
+            const デッキ条件 = 要素('filtermydeck').value;
+
+            // 削除用に元の番号を持たせたまま絞り込む
+            const 対象 = records
+                .map((記録, 番号) => ({ 記録, 番号 }))
+                .filter(({ 記録: r }) =>
+                    (シーズン条件 === 全て || r.season === シーズン条件) &&
+                    (デッキ条件 === 全て || r.mydeck === デッキ条件));
+
+            const 相手別 = {};
+            const 合計 = { 勝: 0, 敗: 0 };
+            const 手番別 = { 先攻: { 勝: 0, 敗: 0 }, 後攻: { 勝: 0, 敗: 0 } };
+
+            対象.forEach(({ 記録: r }) => {
+                const 勝ち = r.result === '勝利';
+                if (!相手別[r.oppdeck]) 相手別[r.oppdeck] = { 勝: 0, 敗: 0 };
+                const キー = 勝ち ? '勝' : '敗';
+                相手別[r.oppdeck][キー]++;
+                合計[キー]++;
+                if (手番別[r.turn]) 手番別[r.turn][キー]++;
             });
-            select.innerHTML += '<option value="__NEW__">＋ 新しいデッキを直接入力</option>';
 
-            if (currentVal === '__NEW__' || deckList.includes(currentVal)) {
-                select.value = currentVal;
-            }
-        }
-
-        function updatefilteroptions() {
-            const filterselect = document.getElementById('filtermydeck');
-            const currentselection = filterselect.value;
-
-            const mydecks = Array.from(new Set(records.map(r => r.mydeck)));
-            const sortedDecks = getSortedDecks(mydecks);
-
-            filterselect.innerHTML = '<option value="すべて">すべてのマイデッキ</option>';
-            sortedDecks.forEach(deck => {
-                filterselect.innerHTML += `<option value="${deck}">${deck}</option>`;
+            // 試合数の多い順（同数なら勝率の高い順）
+            const 並べた相手 = Object.entries(相手別).sort(([, a], [, b]) => {
+                const 差 = (b.勝 + b.敗) - (a.勝 + a.敗);
+                return 差 !== 0 ? 差 : (b.勝 / (b.勝 + b.敗)) - (a.勝 / (a.勝 + a.敗));
             });
 
-            if (sortedDecks.includes(currentselection) || currentselection === 'すべて') {
-                filterselect.value = currentselection;
-            }
+            const 本体 = document.querySelector('#statstable tbody');
+            本体.innerHTML = 並べた相手.length === 0
+                ? '<tr><td colspan="4" class="empty">記録がありません</td></tr>'
+                : 並べた相手.map(([デッキ, d]) => {
+                    const 試合数 = d.勝 + d.敗;
+                    return `<tr><td><span class="deck-cell">${エスケープ(デッキ)}</span></td><td>${試合数}</td><td>${d.勝} - ${d.敗}</td><td>${勝率(d.勝, 試合数)}%</td></tr>`;
+                }).join('');
+
+            const 行に表示 = (接頭, d) => {
+                const 試合数 = d.勝 + d.敗;
+                要素(接頭 + '_matches').textContent = 試合数;
+                要素(接頭 + '_wins_losses').textContent = `${d.勝} - ${d.敗}`;
+                要素(接頭 + '_win_rate').textContent = `${勝率(d.勝, 試合数)}%`;
+            };
+            行に表示('total', 合計);
+            行に表示('first', 手番別.先攻);
+            行に表示('second', 手番別.後攻);
+
+            直近10試合更新(対象);
         }
 
-        function updatestats() {
-            const seasonFilter = document.getElementById('filterseason').value;
-            const deckFilter = document.getElementById('filtermydeck').value;
-            const stats = {};
+        function 直近10試合更新(対象) {
+            const 直近 = 対象.slice(-10).reverse();
+            let 勝数 = 0;
 
-            const filteredrecords = records.filter(r => {
-                const matchSeason = seasonFilter === 'すべて' || (r.season || DEFAULT_SEASON) === seasonFilter;
-                const matchDeck = deckFilter === 'すべて' || r.mydeck === deckFilter;
-                return matchSeason && matchDeck;
-            });
+            const 本体 = document.querySelector('#recenttable tbody');
+            本体.innerHTML = 直近.length === 0
+                ? '<tr><td colspan="5" class="empty">記録がありません</td></tr>'
+                : 直近.map(({ 記録: r, 番号 }) => {
+                    const 勝ち = r.result === '勝利';
+                    if (勝ち) 勝数++;
+                    const 印 = 勝ち ? '<span class="win">○</span>' : '<span class="loss">✕</span>';
+                    return `<tr>
+                        <td><span class="deck-cell">${エスケープ(r.mydeck)}</span></td>
+                        <td><span class="deck-cell">${エスケープ(r.oppdeck)}</span></td>
+                        <td>${エスケープ(r.turn)}</td>
+                        <td>${印}</td>
+                        <td><button type="button" class="btn-del" onclick="記録を削除(${番号})">🗑</button></td>
+                    </tr>`;
+                }).join('');
 
-            let totalWins = 0;
-            let totalLosses = 0;
+            要素('recent_win_rate').textContent = `${勝率(勝数, 直近.length)}%`;
+        }
 
-            filteredrecords.forEach(r => {
-                if (!stats[r.oppdeck]) stats[r.oppdeck] = { win: 0, loss: 0 };
-                if (r.result === '勝利') {
-                    stats[r.oppdeck].win++;
-                    totalWins++;
-                } else {
-                    stats[r.oppdeck].loss++;
-                    totalLosses++;
+        // ===== バックアップ・リセット =====
+        function バックアップを保存() {
+            const データ = { version: 1, 保存日時: new Date().toISOString(), records, customSeasons };
+            const blob = new Blob([JSON.stringify(データ, null, 2)], { type: 'application/json' });
+            const 今日 = new Date();
+            const 日付 = `${今日.getFullYear()}${String(今日.getMonth() + 1).padStart(2, '0')}${String(今日.getDate()).padStart(2, '0')}`;
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `pokepoke_backup_${日付}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }
+
+        function バックアップを読込(入力) {
+            const ファイル = 入力.files[0];
+            if (!ファイル) return;
+            const 読み手 = new FileReader();
+            読み手.onload = () => {
+                try {
+                    const d = JSON.parse(読み手.result);
+                    const 読込記録 = Array.isArray(d) ? d : d.records;
+                    const 正しい形 = Array.isArray(読込記録) && 読込記録.every(r => r && r.mydeck && r.oppdeck && r.result);
+                    if (!正しい形) throw new Error('形式不正');
+                    if (!confirm(`${読込記録.length}件の記録を読み込みます。\n今のデータは置き換わります。よろしいですか？`)) return;
+                    records = 読込記録.map(r => ({ ...r, season: r.season || 既定シーズン }));
+                    customSeasons = Array.isArray(d.customSeasons) ? d.customSeasons : [];
+                    保存する();
+                    画面全体を更新(最後のシーズン());
+                    通知(`${records.length}件を読み込みました`);
+                } catch (e) {
+                    alert('バックアップファイルを読み込めませんでした');
+                } finally {
+                    入力.value = '';
                 }
-            });
-
-            const tbody = document.querySelector('#statstable tbody');
-            tbody.innerHTML = '';
-
-            Object.keys(stats).forEach(deck => {
-                const data = stats[deck];
-                const total = data.win + data.loss;
-                const rate = ((data.win / total) * 100).toFixed(1);
-                tbody.innerHTML += `<tr><td><span class="deck-cell">${deck}</span></td><td>${total}</td><td>${data.win} - ${data.loss}</td><td>${rate}%</td></tr>`;
-            });
-
-            const grandTotal = totalWins + totalLosses;
-            const overallRate = grandTotal > 0 ? ((totalWins / grandTotal) * 100).toFixed(1) : "0.0";
-
-            document.getElementById('total_matches').textContent = grandTotal;
-            document.getElementById('total_wins_losses').textContent = `${totalWins} - ${totalLosses}`;
-            document.getElementById('total_win_rate').textContent = `${overallRate}%`;
-
-            updateRecent10(filteredrecords);
+            };
+            読み手.readAsText(ファイル);
         }
 
-        function updateRecent10(filteredrecords) {
-            const recent10 = filteredrecords.slice(-10).reverse();
-            const recentTbody = document.querySelector('#recenttable tbody');
-            recentTbody.innerHTML = '';
-
-            let recentWins = 0;
-
-            recent10.forEach(r => {
-                const isWin = r.result === '勝利';
-                if (isWin) recentWins++;
-
-                const resultMark = isWin ? '<span class="win">○</span>' : '<span class="loss">✕</span>';
-
-                recentTbody.innerHTML += `
-                    <tr>
-                        <td><span class="deck-cell">${r.mydeck}</span></td>
-                        <td><span class="deck-cell">${r.oppdeck}</span></td>
-                        <td>${r.turn}</td>
-                        <td>${resultMark}</td>
-                    </tr>
-                `;
-            });
-
-            const recentTotal = recent10.length;
-            const recentRate = recentTotal > 0 ? ((recentWins / recentTotal) * 100).toFixed(1) : "0.0";
-            document.getElementById('recent_win_rate').textContent = `${recentRate}%`;
+        function 全データをリセット() {
+            if (!confirm('これまでの対戦データをすべて削除します。よろしいですか？\n（必要なら先にバックアップを保存してください）')) return;
+            records = [];
+            customSeasons = [];
+            並び順 = 0;
+            localStorage.removeItem(保存キー.記録);
+            localStorage.removeItem(保存キー.シーズン);
+            localStorage.removeItem(保存キー.並び順);
+            画面全体を更新(既定シーズン);
+            通知('全データを削除しました');
         }
 
-        function clearrecords() {
-            if (confirm('これまでの対戦データをすべて削除します。よろしいですか？')) {
-                records = [];
-                customSeasons = [];
-                localStorage.removeItem('pokepoke_records');
-                localStorage.removeItem('pokepoke_seasons');
-                sortMode = 0;
-                document.getElementById('sort_label').textContent = '登録順';
-                refreshSeasonDropdowns(DEFAULT_SEASON);
-                refreshDeckDropdowns();
-                updatefilteroptions();
-                updatestats();
-            }
+        // ===== 起動 =====
+        function 最後のシーズン() {
+            return records.length ? records[records.length - 1].season : 既定シーズン;
         }
 
-        refreshSeasonDropdowns(DEFAULT_SEASON);
-        refreshDeckDropdowns();
-        updatefilteroptions();
-        updatestats();
+        画面全体を更新(最後のシーズン());
     </script>
 </body>
 </html>

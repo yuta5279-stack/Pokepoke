@@ -53,7 +53,7 @@
             <option value="">-- 選択してください --</option>
             <option value="__NEW__">＋ 新しいデッキを直接入力</option>
         </select>
-        <input type="text" id="mydeck_text" placeholder="例: ピカチュウex" style="display: none; margin-top: 6px;">
+        <input type="text" id="mydeck_text" placeholder="例: カイリュー" style="display: none; margin-top: 6px;">
 
         <label>相手のデッキ</label>
         <select id="oppdeck_select" onchange="toggleDeckInput('oppdeck')">
@@ -201,15 +201,20 @@
             return select.value;
         }
 
-        function toggleDeckInput(target) {
+        function toggleDeckInput(target, keepText = false) {
             const select = document.getElementById(target + '_select');
             const textInput = document.getElementById(target + '_text');
             if (select.value === '__NEW__') {
                 textInput.style.display = 'block';
-                textInput.focus();
+                if (!keepText) {
+                    textInput.value = '';
+                    textInput.focus();
+                }
             } else {
                 textInput.style.display = 'none';
-                textInput.value = '';
+                if (!keepText) {
+                    textInput.value = '';
+                }
             }
         }
 
@@ -233,6 +238,7 @@
             });
             recordSelect.innerHTML += '<option value="__NEW_SEASON__">＋ 新しいシーズンを追加</option>';
             recordSelect.value = seasons.includes(currentRecordVal) ? currentRecordVal : DEFAULT_SEASON;
+            toggleSeasonInput();
 
             const filterSelect = document.getElementById('filterseason');
             const currentFilterVal = filterSelect.value || 'すべて';
@@ -284,12 +290,19 @@
             document.getElementById('season_text').style.display = 'none';
             document.getElementById('season_text').value = '';
 
+            // 保存後は自分のデッキは追加したデッキを選択状態にし、相手デッキは未選択に戻す
+            document.getElementById('mydeck_select').value = mydeck;
+            document.getElementById('mydeck_text').style.display = 'none';
+            document.getElementById('mydeck_text').value = '';
+
+            document.getElementById('oppdeck_select').value = '';
+            document.getElementById('oppdeck_text').style.display = 'none';
+            document.getElementById('oppdeck_text').value = '';
+
             refreshDeckDropdowns();
             updatefilteroptions();
             updatestats();
 
-            document.getElementById('oppdeck_select').value = '';
-            toggleDeckInput('oppdeck');
             alert(`${season} に保存しました！`);
         }
 
@@ -314,57 +327,4 @@
         function refreshDeckDropdowns() {
             const allMyDecks = Array.from(new Set(records.map(r => r.mydeck)));
             const recordedOppDecks = records.map(r => r.oppdeck);
-            const combinedOppDecks = Array.from(new Set([...defaultOppDecks, ...recordedOppDecks]));
-
-            buildSelectOptions('mydeck_select', getSortedDecks(allMyDecks));
-            buildSelectOptions('oppdeck_select', combinedOppDecks);
-        }
-
-        function buildSelectOptions(selectId, deckList) {
-            const select = document.getElementById(selectId);
-            const currentVal = select.value;
-
-            select.innerHTML = '<option value="">-- 選択してください --</option>';
-            deckList.forEach(deck => {
-                select.innerHTML += `<option value="${deck}">${deck}</option>`;
-            });
-            select.innerHTML += '<option value="__NEW__">＋ 新しいデッキを直接入力</option>';
-
-            if (deckList.includes(currentVal)) {
-                select.value = currentVal;
-            }
-        }
-
-        function updatefilteroptions() {
-            const filterselect = document.getElementById('filtermydeck');
-            const currentselection = filterselect.value;
-
-            const mydecks = Array.from(new Set(records.map(r => r.mydeck)));
-            const sortedDecks = getSortedDecks(mydecks);
-
-            filterselect.innerHTML = '<option value="すべて">すべてのマイデッキ</option>';
-            sortedDecks.forEach(deck => {
-                filterselect.innerHTML += `<option value="${deck}">${deck}</option>`;
-            });
-
-            if (sortedDecks.includes(currentselection) || currentselection === 'すべて') {
-                filterselect.value = currentselection;
-            }
-        }
-
-        function updatestats() {
-            const seasonFilter = document.getElementById('filterseason').value;
-            const deckFilter = document.getElementById('filtermydeck').value;
-            const stats = {};
-
-            const filteredrecords = records.filter(r => {
-                const matchSeason = seasonFilter === 'すべて' || (r.season || DEFAULT_SEASON) === seasonFilter;
-                const matchDeck = deckFilter === 'すべて' || r.mydeck === deckFilter;
-                return matchSeason && matchDeck;
-            });
-
-            let totalWins = 0;
-            let totalLosses = 0;
-
-            filteredrecords.forEach(r => {
-                if (!stats[r.oppdeck]) stats[r.oppdeck]
+            const combinedOppDecks = Array.from(new Set([...defaultOppDecks, ...
